@@ -1,0 +1,6 @@
+{
+  "name": "Team Sadaqa - Coordinamento Distribuzioni Milano",
+  "description": "Piattaforma semplice ed elegante per i volontari di Team Sadaqa: coordina le distribuzioni alimentari del Mercoledì e Venerdì a Milano.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
