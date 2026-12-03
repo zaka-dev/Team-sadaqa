@@ -31,8 +31,8 @@ export const QuranBanner: React.FC<QuranBannerProps> = ({ verses }) => {
   };
 
   return (
-    <section className="bg-gradient-to-r from-[#FCFBF8] via-[#FAF7F0] to-[#FCFBF8] border-b border-[#ECE5D8] py-2 px-4">
-      <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
+    <section className="bg-gradient-to-r from-[#FCFBF8] via-[#FAF7F0] to-[#FCFBF8] border-b border-[#ECE5D8] py-2 px-4 sm:px-6">
+      <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
         <div
           className={`min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center sm:gap-3 transition-opacity duration-200 ${
             isTransitioning ? 'opacity-0' : 'opacity-100'

@@ -1,6 +1,6 @@
 {
   "currentDistribution": "friday",
-  "adminPassword": "sadaqa2024",
+  "adminPassword": "Miao54..",
   "distributions": {
     "wednesday": {
       "id": "wednesday",
@@ -34,7 +34,8 @@
       "category": "essential",
       "targetQuantity": 40,
       "unit": "pz",
-      "description": "Filone, baguette o pagnotte senza alcol etilico aggiunto"
+      "description": "Filone, baguette o pagnotte senza alcol etilico aggiunto",
+      "sheetName": "Pane (senza alcol)"
     },
     {
       "id": "meat",
@@ -42,7 +43,8 @@
       "category": "essential",
       "targetQuantity": 4,
       "unit": "confezioni",
-      "description": "Tacchino, pollo o manzo certificati Halal"
+      "description": "Tacchino, pollo o manzo certificati Halal",
+      "sheetName": "Affettati Halal"
     },
     {
       "id": "cheese",
@@ -50,91 +52,104 @@
       "category": "essential",
       "targetQuantity": 6,
       "unit": "confezioni",
-      "description": "Formaggio a fette o porzioni pratiche"
+      "description": "Formaggio a fette o porzioni pratiche",
+      "sheetName": "Formaggio (conf. da 7pezzi)"
     },
     {
       "id": "juice-large",
       "name": "Succo grande",
       "category": "other",
       "targetQuantity": 2,
-      "unit": "bt"
+      "unit": "bt",
+      "sheetName": "Succo"
     },
     {
       "id": "juice-brik",
       "name": "Succo Brik",
       "category": "other",
       "targetQuantity": 40,
-      "unit": "brik"
+      "unit": "brik",
+      "sheetName": "Succo Brik 🧃"
     },
     {
       "id": "napkins",
       "name": "Tovaglioli",
       "category": "other",
       "targetQuantity": 40,
-      "unit": "pacchetti"
+      "unit": "pacchetti",
+      "sheetName": "Tovaglioli 🗳️ "
     },
     {
       "id": "tissues",
       "name": "Fazzoletti",
       "category": "other",
       "targetQuantity": 40,
-      "unit": "pacchetti"
+      "unit": "pacchetti",
+      "sheetName": "Fazzoletti "
     },
     {
       "id": "wipes",
       "name": "Salviette",
       "category": "other",
       "targetQuantity": 5,
-      "unit": "conf"
+      "unit": "conf",
+      "sheetName": "Salviette"
     },
     {
       "id": "water",
       "name": "Acqua",
       "category": "other",
       "targetQuantity": 40,
-      "unit": "bottigliette"
+      "unit": "bottigliette",
+      "sheetName": "Acqua 🍶"
     },
     {
       "id": "snacks",
       "name": "Merendine Halal",
       "category": "other",
       "targetQuantity": 40,
-      "unit": "pz"
+      "unit": "pz",
+      "sheetName": "Merendine Halal 🥐 "
     },
     {
       "id": "soft-fruit",
       "name": "Frutta Morbida (es. banane)",
       "category": "other",
       "targetQuantity": 40,
-      "unit": "pz"
+      "unit": "pz",
+      "sheetName": "Frutta Morbida"
     },
     {
       "id": "cups-plastic",
       "name": "Bicchieri di plastica",
       "category": "other",
       "targetQuantity": 40,
-      "unit": "pz"
+      "unit": "pz",
+      "sheetName": "Bicchieri di plastica"
     },
     {
       "id": "cups-paper",
       "name": "Bicchieri di carta",
       "category": "other",
       "targetQuantity": 40,
-      "unit": "pz"
+      "unit": "pz",
+      "sheetName": "Bicchieri di carta"
     },
     {
       "id": "hot-tea",
       "name": "Tè Caldo (termos)",
       "category": "other",
       "targetQuantity": 2,
-      "unit": "termos"
+      "unit": "termos",
+      "sheetName": "Tè Caldo 🍵 "
     },
     {
       "id": "soup",
       "name": "Zuppa",
       "category": "other",
       "targetQuantity": 2,
-      "unit": "contenitori"
+      "unit": "contenitori",
+      "sheetName": "Zuppa 🍲 "
     }
   ],
   "volunteersRegistry": [
@@ -209,6 +224,22 @@
       "phone": "",
       "notes": "Aggiunto automaticamente dalla registrazione",
       "createdAt": "2026-11-01"
+    },
+    {
+      "id": "vol-1796295383848",
+      "firstName": "Youssef",
+      "lastName": "Test",
+      "phone": "",
+      "notes": "Aggiunto automaticamente dalla registrazione",
+      "createdAt": "2026-12-03"
+    },
+    {
+      "id": "vol-1796296046161",
+      "firstName": "Bilal",
+      "lastName": "QA",
+      "phone": "",
+      "notes": "Aggiunto automaticamente dalla registrazione",
+      "createdAt": "2026-12-03"
     }
   ],
   "pledges": [
@@ -340,7 +371,14 @@
     "whatsappPhone": "+393401234567",
     "videoGuideUrl": "https://www.youtube.com/embed/dQw4w9WgXcQ",
     "coordinatorName": "Team Sadaqa Coordinamento",
-    "noticeBanner": "Scrivi che cosa porti entro le 18:00 per favore! Ritrovo alle 19:00 a Viale Brianza 36."
+    "noticeBanner": "Scrivi che cosa porti entro le 18:00 per favore! Ritrovo alle 19:00 a Viale Brianza 36.",
+    "sheetSync": {
+      "spreadsheetId": "",
+      "spreadsheetTitle": "",
+      "wednesdayTabName": "",
+      "fridayTabName": "",
+      "autoSyncEnabled": true
+    }
   },
   "verses": [
     {

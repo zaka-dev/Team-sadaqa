@@ -10,6 +10,7 @@ interface PledgeModalProps {
   products: ProductItem[];
   editingPledge?: Pledge | null;
   initialItem?: { productId: string; productName: string } | null;
+  openCustomMode?: boolean;
   onSavePledge: (pledgeData: {
     id?: string;
     distributionId: DistributionDay;
@@ -18,7 +19,7 @@ interface PledgeModalProps {
     items: PledgeItem[];
     notes?: string;
     volunteerId?: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onDeletePledge?: (pledgeId: string) => Promise<void>;
 }
 
@@ -30,6 +31,7 @@ export const PledgeModal: React.FC<PledgeModalProps> = ({
   products,
   editingPledge,
   initialItem,
+  openCustomMode = false,
   onSavePledge,
   onDeletePledge,
 }) => {
@@ -55,12 +57,17 @@ export const PledgeModal: React.FC<PledgeModalProps> = ({
     if (!isOpen) return;
 
     setErrorMessage('');
+    setCustomName('');
+    setCustomQuantity(1);
     if (editingPledge) {
       setVolunteerName(editingPledge.volunteerName);
       setIsAnonymous(editingPledge.isAnonymous);
-      setSelectedItems(editingPledge.items);
+      setSelectedItems(
+        editingPledge.items.filter((it) => it.productId !== 'presence-only')
+      );
       setNotes(editingPledge.notes || '');
       setSelectedVolunteerId(editingPledge.volunteerId);
+      setShowCustomInput(false);
     } else {
       const cachedName = localStorage.getItem('sadaqa_volunteer_name') || '';
       const cachedVolunteerId = localStorage.getItem('sadaqa_volunteer_id') || undefined;
@@ -69,16 +76,22 @@ export const PledgeModal: React.FC<PledgeModalProps> = ({
       setIsAnonymous(false);
       setNotes('');
 
-      if (initialItem) {
+      if (openCustomMode) {
+        setSelectedItems([]);
+        setShowCustomInput(true);
+      } else if (initialItem) {
+        const matchedProd = products.find((p) => p.id === initialItem.productId);
         setSelectedItems([
           {
             productId: initialItem.productId,
-            productName: initialItem.productName,
+            productName: matchedProd?.name || initialItem.productName,
             quantity: 1,
-            unit: 'pz',
+            unit: matchedProd?.unit || 'pz',
           },
         ]);
+        setShowCustomInput(false);
       } else {
+        setShowCustomInput(false);
         const bread = products.find((p) => p.name.toLowerCase().includes('pane'));
         if (bread) {
           setSelectedItems([
@@ -94,7 +107,7 @@ export const PledgeModal: React.FC<PledgeModalProps> = ({
         }
       }
     }
-  }, [isOpen, editingPledge, initialItem, products]);
+  }, [isOpen, editingPledge, initialItem, openCustomMode, products]);
 
   const handleNameChange = (val: string) => {
     setVolunteerName(val);
@@ -211,7 +224,7 @@ export const PledgeModal: React.FC<PledgeModalProps> = ({
         localStorage.setItem('sadaqa_volunteer_id', selectedVolunteerId);
       }
 
-      await onSavePledge({
+      const didSave = await onSavePledge({
         id: editingPledge?.id,
         distributionId: distributionDay,
         volunteerName: volunteerName.trim(),
@@ -221,7 +234,9 @@ export const PledgeModal: React.FC<PledgeModalProps> = ({
         volunteerId: selectedVolunteerId,
       });
 
-      onClose();
+      if (didSave) {
+        onClose();
+      }
     } catch (err: any) {
       setErrorMessage(err.message || 'Errore durante il salvataggio.');
     } finally {
@@ -499,11 +514,9 @@ export const PledgeModal: React.FC<PledgeModalProps> = ({
             {editingPledge && onDeletePledge && (
               <button
                 type="button"
-                onClick={async () => {
-                  if (confirm('Vuoi davvero cancellare questo contributo?')) {
-                    await onDeletePledge(editingPledge.id);
-                    onClose();
-                  }
+                onClick={() => {
+                  onClose();
+                  void onDeletePledge(editingPledge.id);
                 }}
                 className="py-3 px-4 rounded-xl border border-stone-200 text-stone-600 hover:text-rose-600 hover:bg-rose-50 font-bold text-xs sm:text-sm transition-colors cursor-pointer"
               >

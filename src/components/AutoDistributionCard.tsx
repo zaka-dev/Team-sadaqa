@@ -16,7 +16,7 @@ export const AutoDistributionCard: React.FC<AutoDistributionCardProps> = ({
   volunteerCount,
 }) => {
   return (
-    <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0F3523] via-[#14422D] to-[#0A2619] text-white p-4 sm:p-5 shadow-[0_4px_20px_rgba(15,53,35,0.18)] border border-[#215E41]">
+    <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0F3523] via-[#14422D] to-[#0A2619] text-white p-4 sm:p-5 shadow-[0_4px_20px_rgba(15,53,35,0.18)] border border-[#215E41] h-full flex flex-col justify-between">
       {/* Background Milan Duomo Silhouette */}
       <svg
         className="absolute right-0 bottom-0 h-32 sm:h-36 w-auto opacity-20 pointer-events-none text-emerald-200"
@@ -55,19 +55,22 @@ export const AutoDistributionCard: React.FC<AutoDistributionCardProps> = ({
 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-white leading-tight">
+              <h2 className="text-[15px] sm:text-lg font-extrabold tracking-tight text-white leading-tight whitespace-nowrap">
                 {distributionInfo.fullTitle}
               </h2>
               {isToday && (
-                <span className="text-[9px] font-extrabold tracking-wider uppercase px-1.5 py-0.2 rounded-full bg-emerald-400 text-stone-950">
+                <span className="text-[9px] font-extrabold tracking-wider uppercase px-1.5 py-0.5 rounded-full bg-emerald-400 text-stone-950">
                   Stasera
                 </span>
               )}
             </div>
 
-            <div className="flex items-center gap-2 mt-1">
-              <span className="px-2.5 py-0.5 rounded-md bg-[#F4E9CD] text-[#5C450C] font-extrabold text-[11px] shadow-2xs">
+            <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+              <span className="px-2 py-0.5 rounded-md bg-[#F4E9CD] text-[#5C450C] font-extrabold text-[11px] shadow-2xs whitespace-nowrap">
                 {distributionInfo.destination}
+              </span>
+              <span className="text-[11px] sm:text-xs text-emerald-100/90 font-medium whitespace-nowrap">
+                {formattedDate}
               </span>
             </div>
           </div>

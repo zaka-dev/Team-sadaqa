@@ -1,94 +1,56 @@
 import React from 'react';
-import { Plus, HelpCircle, MessageCircle, Heart } from 'lucide-react';
-import { buildWhatsAppUrl } from '../utils/distributionLogic.ts';
 
 interface FooterBarProps {
-  whatsappPhone: string;
-  currentDayTitle: string;
   volunteerCount: number;
-  userPledgeCount: number;
+  ctaSubtext: string;
+  isParticipantsOpen: boolean;
+  onToggleParticipants: () => void;
   onOpenPledge: () => void;
-  onOpenFaq: () => void;
-  onScrollToRegistrations: () => void;
 }
 
 export const FooterBar: React.FC<FooterBarProps> = ({
-  whatsappPhone,
-  currentDayTitle,
   volunteerCount,
-  userPledgeCount,
+  ctaSubtext,
+  isParticipantsOpen,
+  onToggleParticipants,
   onOpenPledge,
-  onOpenFaq,
-  onScrollToRegistrations,
 }) => {
-  const whatsappUrl = buildWhatsAppUrl(whatsappPhone, currentDayTitle);
-
   return (
     <>
-      {/* Sticky Bottom Navigation Bar */}
+      {/* Tablo-inspired 2-button Sticky Bottom Action Bar */}
       <nav
-        aria-label="Barra azioni rapida"
-        className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#EAE3D4] shadow-[0_-4px_24px_rgba(0,0,0,0.06)] px-4 py-2"
-        style={{ paddingBottom: 'calc(0.6rem + env(safe-area-inset-bottom, 0px))' }}
+        aria-label="Azioni principali"
+        className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#EAE4D7] shadow-[0_-4px_24px_rgba(0,0,0,0.05)] px-4 py-2.5"
+        style={{ paddingBottom: 'calc(0.65rem + env(safe-area-inset-bottom, 0px))' }}
       >
-        <div className="max-w-xl mx-auto flex items-center justify-between gap-2.5">
-          {/* FAQ & Guida */}
+        <div className="max-w-xl mx-auto flex items-center gap-3">
+          {/* Left Secondary Pill Button (Tablo's "Chiudi" / "Partecipanti" slot) */}
           <button
             type="button"
-            onClick={onOpenFaq}
-            className="flex flex-col items-center justify-center py-1 px-2.5 text-stone-600 hover:text-[#14532D] rounded-xl transition-colors cursor-pointer"
-            title="FAQ & Guida"
+            onClick={onToggleParticipants}
+            className="min-h-[48px] px-5 rounded-full bg-[#F2EFE7] hover:bg-[#E8E3D6] active:scale-[0.98] text-stone-800 font-bold text-sm transition-all cursor-pointer whitespace-nowrap shrink-0"
           >
-            <HelpCircle className="w-5 h-5 text-[#8C6914]" />
-            <span className="text-[10px] font-semibold mt-0.5">FAQ & Guida</span>
+            {isParticipantsOpen ? 'Chiudi' : `Partecipanti (${volunteerCount})`}
           </button>
 
-          {/* Quick jump to registrations table */}
-          <button
-            type="button"
-            onClick={onScrollToRegistrations}
-            className="flex flex-col items-center justify-center py-1 px-2.5 text-stone-600 hover:text-[#14532D] rounded-xl transition-colors cursor-pointer"
-            title="Vedi partecipanti"
-          >
-            <div className="relative">
-              <Heart className="w-5 h-5 text-[#C5A059]" />
-              {volunteerCount > 0 && (
-                <span className="absolute -top-1 -right-1.5 min-w-[14px] h-[14px] rounded-full bg-[#14532D] text-white text-[9px] font-bold flex items-center justify-center px-0.5">
-                  {volunteerCount}
-                </span>
-              )}
-            </div>
-            <span className="text-[10px] font-semibold mt-0.5">Adesioni</span>
-          </button>
-
-          {/* Primary Action Button: Emerald + Gold + Big Plus */}
+          {/* Right Primary Dominant Two-Line Gold CTA Button (Tablo's iconic action pill remixed in Sadaqa Gold) */}
           <button
             type="button"
             onClick={onOpenPledge}
-            className="flex-1 min-h-[44px] rounded-2xl bg-gradient-to-r from-[#14532D] to-[#1E6B3E] hover:from-[#0F3F22] hover:to-[#175632] active:scale-[0.98] text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-[0_4px_16px_rgba(20,83,45,0.35)] transition-all cursor-pointer whitespace-nowrap px-4"
+            className="flex-1 min-h-[48px] px-5 py-1.5 rounded-full bg-[#DFBD69] hover:bg-[#D5AF52] active:scale-[0.98] text-[#1A1610] shadow-[0_4px_16px_rgba(213,175,82,0.34)] transition-all cursor-pointer flex flex-col items-center justify-center text-center"
           >
-            <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center">
-              <Plus className="w-4 h-4 text-white stroke-[3]" />
-            </div>
-            <span>Segna cosa porti</span>
+            <span className="text-sm font-extrabold leading-tight tracking-tight whitespace-nowrap">
+              Segna cosa porti
+            </span>
+            <span className="text-[11px] font-semibold text-[#3C2F12]/85 leading-tight mt-0.5 truncate max-w-full">
+              ({ctaSubtext})
+            </span>
           </button>
-
-          {/* WhatsApp link */}
-          <a
-            href={whatsappUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex flex-col items-center justify-center py-1 px-2.5 text-stone-600 hover:text-[#25D366] rounded-xl transition-colors cursor-pointer"
-            title="WhatsApp coordinatore"
-          >
-            <MessageCircle className="w-5 h-5 text-[#25D366]" />
-            <span className="text-[10px] font-semibold mt-0.5">WhatsApp</span>
-          </a>
         </div>
       </nav>
 
-      {/* Desktop footer note */}
-      <footer className="mt-8 py-4 px-4 text-center text-[11px] text-stone-400 pb-24">
+      {/* Quiet footer note */}
+      <footer className="mt-6 py-4 px-4 text-center text-xs text-stone-400 pb-28">
         <p>Team Sadaqa Milano · Distribuzione pasti e solidarietà di strada</p>
       </footer>
     </>

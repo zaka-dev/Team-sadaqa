@@ -7,7 +7,7 @@ import {
   normalizeSearch,
   getAutoDistribution,
 } from './distributionLogic.ts';
-import { ProductItem, Pledge, VolunteerRegistryEntry } from '../types/index.ts';
+import type { ProductItem, Pledge, VolunteerRegistryEntry } from '../types/index.ts';
 
 const mockProducts: ProductItem[] = [
   { id: 'bread', name: 'Pane (senza alcol)', category: 'essential', targetQuantity: 40, unit: 'pz' },
@@ -130,3 +130,24 @@ test('getAutoDistribution resolves Wednesday on Tuesday and Friday on Thursday',
   const resWedAfter = getAutoDistribution(wedAfterHours);
   assert.equal(resWedAfter.day, 'friday');
 });
+
+test('getVolunteerInitials formats names and anonymous volunteers cleanly', async () => {
+  const { getVolunteerInitials } = await import('./distributionLogic.ts');
+  assert.equal(getVolunteerInitials('Amina B.', false), 'AB');
+  assert.equal(getVolunteerInitials('Zakariya', false), 'ZA');
+  assert.equal(getVolunteerInitials('Zakariya K.', true), 'VA');
+});
+
+test('getEssentialsOverview calculates progress percentage and dynamic CTA subtext', async () => {
+  const { getEssentialsOverview } = await import('./distributionLogic.ts');
+  const summaries = calculateProductSummaries(mockProducts, mockPledges, 'wednesday');
+  const overview = getEssentialsOverview(summaries);
+  // Target: 40 bread + 4 meat + 6 cheese = 50. Promised: 40 bread + 2 meat + 0 cheese = 42. Remaining: 8.
+  assert.equal(overview.target, 50);
+  assert.equal(overview.promised, 42);
+  assert.equal(overview.remaining, 8);
+  assert.equal(overview.percent, 84);
+  assert.equal(overview.allCovered, false);
+  assert.equal(overview.ctaSubtext, 'Mancano 8 essenziali');
+});
+

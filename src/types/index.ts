@@ -18,11 +18,18 @@ export type ProductCategory = 'essential' | 'other';
 export interface ProductItem {
   id: string;
   name: string;
+  sheetName?: string; // Exact cell string in Google Sheet column G (including emojis) for SUMIF matching
   category: ProductCategory;
   targetQuantity: number;
   unit: string;
   description?: string;
   isCustom?: boolean;
+}
+
+export interface SheetCellRef {
+  section: 'bread' | 'meat' | 'cheese' | 'rest';
+  rowIndex: number; // 1-indexed Google Sheet row number
+  range: string; // e.g. "B5:C5" or "B26:E26"
 }
 
 export interface PledgeItem {
@@ -31,6 +38,7 @@ export interface PledgeItem {
   quantity: number;
   unit?: string;
   isCustom?: boolean;
+  sheetRef?: SheetCellRef;
 }
 
 export interface Pledge {
@@ -44,6 +52,9 @@ export interface Pledge {
   updatedAt?: string;
   items: PledgeItem[];
   userToken?: string; // stored in volunteer's localStorage to allow modifying/deleting their pledge
+  source?: 'webapp' | 'sheet';
+  pendingSheetSync?: boolean;
+  sheetRowRefs?: SheetCellRef[]; // Tracks all sheet rows belonging to this pledge (including presence-only rows)
 }
 
 export interface VolunteerRegistryEntry {
@@ -63,11 +74,22 @@ export interface QuranVerse {
   ayahNumber: number;
 }
 
+export interface SheetSyncConfig {
+  spreadsheetId: string;
+  spreadsheetTitle?: string;
+  wednesdayTabName: string;
+  fridayTabName: string;
+  autoSyncEnabled: boolean;
+  lastSyncedAt?: string;
+  lastSyncDirection?: 'pull' | 'push' | 'bilateral';
+}
+
 export interface AppSettings {
   whatsappPhone: string; // e.g. "+393401234567"
   videoGuideUrl: string; // e.g. "https://www.youtube.com/embed/dQw4w9WgXcQ" or guide modal
   coordinatorName: string;
   noticeBanner?: string;
+  sheetSync?: SheetSyncConfig;
 }
 
 export interface ProductSummary {
@@ -86,4 +108,5 @@ export interface DistributionState {
   pledges: Pledge[];
   settings: AppSettings;
   verses: QuranVerse[];
+  pendingSheetSyncCount?: number;
 }

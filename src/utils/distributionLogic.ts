@@ -1,4 +1,4 @@
-import {
+import type {
   DistributionDay,
   ProductItem,
   Pledge,
@@ -277,3 +277,83 @@ export function getAutoDistribution(now: Date = new Date()): {
     isToday,
   };
 }
+
+/**
+ * Computes clean 1-2 character initials for a volunteer avatar
+ */
+export function getVolunteerInitials(name: string, isAnonymous: boolean): string {
+  if (isAnonymous) return 'VA';
+  const cleaned = (name || '').replace(/[^a-zA-ZÀ-ÿ\s]/g, '').trim();
+  if (!cleaned) return 'V';
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+/**
+ * Deterministic warm light-mode avatar palette (emerald, gold, sand, sage, warm stone)
+ */
+export function getVolunteerAvatarTone(seed: string, isAnonymous: boolean): {
+  bg: string;
+  text: string;
+  ring: string;
+} {
+  if (isAnonymous) {
+    return {
+      bg: 'bg-[#F0ECE3]',
+      text: 'text-stone-600',
+      ring: 'ring-white',
+    };
+  }
+  const tones = [
+    { bg: 'bg-[#E5F2EA]', text: 'text-[#14532D]', ring: 'ring-white' },
+    { bg: 'bg-[#FAF0D4]', text: 'text-[#8C6914]', ring: 'ring-white' },
+    { bg: 'bg-[#EAE6DC]', text: 'text-[#3D352A]', ring: 'ring-white' },
+    { bg: 'bg-[#DCECE3]', text: 'text-[#0F3F22]', ring: 'ring-white' },
+    { bg: 'bg-[#F5E6C4]', text: 'text-[#73530D]', ring: 'ring-white' },
+  ];
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) % tones.length;
+  }
+  return tones[Math.abs(hash) % tones.length];
+}
+
+/**
+ * Computes overall essentials coverage and dynamic Tablo-style CTA subtext
+ */
+export function getEssentialsOverview(summaries: ProductSummary[]): {
+  promised: number;
+  target: number;
+  remaining: number;
+  percent: number;
+  allCovered: boolean;
+  ctaSubtext: string;
+} {
+  const essentials = summaries.filter((s) => s.product.category === 'essential');
+  const target = essentials.reduce((acc, s) => acc + s.target, 0);
+  const cappedPromised = essentials.reduce((acc, s) => acc + Math.min(s.totalPromised, s.target), 0);
+  const rawPromised = essentials.reduce((acc, s) => acc + s.totalPromised, 0);
+  const remaining = essentials.reduce((acc, s) => acc + s.remaining, 0);
+  const percent = target > 0 ? Math.min(100, Math.round((cappedPromised / target) * 100)) : 100;
+  const allCovered = remaining === 0 && target > 0;
+
+  let ctaSubtext: string;
+  if (allCovered) {
+    ctaSubtext = 'Essenziali coperti · Porta extra';
+  } else if (remaining === 1) {
+    ctaSubtext = 'Manca 1 essenziale';
+  } else {
+    ctaSubtext = `Mancano ${remaining} essenziali`;
+  }
+
+  return {
+    promised: rawPromised,
+    target,
+    remaining,
+    percent,
+    allCovered,
+    ctaSubtext,
+  };
+}
+

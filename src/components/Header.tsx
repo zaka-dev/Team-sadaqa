@@ -1,9 +1,19 @@
 import React, { useState } from 'react';
-import { Shield, HelpCircle, MessageCircle, Menu, X, ShoppingBag, Users, Home, ChevronRight } from 'lucide-react';
+import {
+  Shield,
+  HelpCircle,
+  MessageCircle,
+  Menu,
+  X,
+  Users,
+  Home,
+  ChevronRight,
+  FileSpreadsheet,
+} from 'lucide-react';
 import { AppSettings } from '../types/index.ts';
 import { buildWhatsAppUrl } from '../utils/distributionLogic.ts';
 
-export type ActiveView = 'home' | 'other-products' | 'participants';
+export type ActiveView = 'home' | 'participants';
 
 interface HeaderProps {
   settings: AppSettings;
@@ -12,6 +22,8 @@ interface HeaderProps {
   onChangeView: (view: ActiveView) => void;
   onOpenFaq: () => void;
   onOpenAdmin: () => void;
+  onOpenSheetSync: () => void;
+  isSheetConnected: boolean;
   volunteerCount: number;
 }
 
@@ -22,6 +34,8 @@ export const Header: React.FC<HeaderProps> = ({
   onChangeView,
   onOpenFaq,
   onOpenAdmin,
+  onOpenSheetSync,
+  isSheetConnected,
   volunteerCount,
 }) => {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -35,15 +49,15 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#EFE9DF] px-4 sm:px-6 py-2.5 transition-colors shadow-[0_1px_6px_rgba(0,0,0,0.02)]">
-        <div className="max-w-4xl mx-auto flex items-center justify-between gap-4">
-          {/* Brand */}
+      <header className="sticky top-0 z-40 h-14 bg-white/95 backdrop-blur-md border-b border-[#EFE9DF] px-4 sm:px-6 flex items-center">
+        <div className="max-w-5xl mx-auto w-full flex items-center justify-between gap-4">
+          {/* Zone 1: Clean Brand Wordmark */}
           <button
             type="button"
             onClick={() => handleSelectView('home')}
-            className="flex items-center gap-2.5 text-left cursor-pointer group"
+            className="flex items-center gap-2.5 text-left cursor-pointer group shrink-0"
           >
-            <div className="relative w-10 h-10 rounded-full overflow-hidden bg-white border border-[#DFBD69]/50 shadow-[0_2px_8px_rgba(212,175,55,0.12)] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-full overflow-hidden bg-white border border-[#DFBD69]/50 flex items-center justify-center shrink-0">
               <img
                 src="/assets/aistudio/logo_d02f893a.jpg"
                 alt="Team Sadaqa Milano"
@@ -54,34 +68,56 @@ export const Header: React.FC<HeaderProps> = ({
                 }}
               />
             </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-extrabold text-[#1A1816] tracking-tight text-base sm:text-lg font-sans group-hover:text-[#8C6914] transition-colors">
-                  Team Sadaqa
-                </span>
-                <span className="text-[9px] font-bold tracking-widest uppercase text-[#927019] bg-[#FAF5E8] border border-[#DFBD69]/35 px-1.5 py-0.5 rounded">
-                  Milano
-                </span>
-              </div>
-              <p className="text-[11px] text-stone-400 font-medium hidden sm:block">
-                Distribuzione pasti & solidarietà
-              </p>
-            </div>
+            <span className="font-extrabold text-[#1A1816] tracking-tight text-base sm:text-lg whitespace-nowrap group-hover:text-[#14532D] transition-colors">
+              Team Sadaqa
+            </span>
           </button>
 
-          {/* Quick Nav / Hamburger Button */}
-          <div className="flex items-center gap-2">
+          {/* Zone 2: Minimal desktop primary navigation (only core views) */}
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-stone-600">
+            <button
+              type="button"
+              onClick={() => handleSelectView('home')}
+              className={`hover:text-stone-900 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                activeView === 'home' ? 'text-[#14532D] font-bold' : ''
+              }`}
+            >
+              Distribuzione
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectView('participants')}
+              className={`hover:text-stone-900 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                activeView === 'participants' ? 'text-[#14532D] font-bold' : ''
+              }`}
+            >
+              Partecipanti ({volunteerCount})
+            </button>
+          </nav>
 
+          {/* Zone 3: Circular Google Sheet icon + Hamburger menu */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenSheetSync}
+              aria-label="Sincronizzazione Google Sheet"
+              title={isSheetConnected ? 'Google Sheet sincronizzato' : 'Collega Google Sheet'}
+              className={`w-10 h-10 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+                isSheetConnected
+                  ? 'bg-[#EEF6F1] hover:bg-[#E1F0E7] border-[#14532D]/25 text-[#14532D]'
+                  : 'bg-[#FAF9F5] hover:bg-[#F2ECE0] border-[#EAE4D7] text-stone-700'
+              }`}
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+            </button>
 
-            {/* Hamburger Menu Button */}
             <button
               type="button"
               onClick={() => setIsDrawerOpen(true)}
-              className="flex items-center gap-2 p-2 sm:px-3 sm:py-2 text-stone-700 hover:text-[#8C6914] bg-[#FAF9F5] hover:bg-[#F2ECE0] border border-[#EAE3D4] rounded-xl transition-all cursor-pointer shadow-2xs"
               aria-label="Apri menu"
+              className="w-10 h-10 rounded-full bg-[#FAF9F5] hover:bg-[#F2ECE0] border border-[#EAE4D7] flex items-center justify-center text-stone-700 transition-colors cursor-pointer"
             >
-              <Menu className="w-5 h-5 text-[#8C6914]" />
-              <span className="text-xs font-bold hidden sm:inline">Menu</span>
+              <Menu className="w-5 h-5 text-[#14532D]" />
             </button>
           </div>
         </div>
@@ -89,24 +125,34 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Slide-out Navigation Drawer (Menu a Panino) */}
       {isDrawerOpen && (
-        <div className="fixed inset-0 z-50 overflow-hidden bg-stone-900/40 backdrop-blur-xs flex justify-end animate-in fade-in duration-200">
-          <div className="bg-white w-full max-w-sm h-full shadow-2xl border-l border-[#EAE3D4] flex flex-col p-5 overflow-y-auto animate-in slide-in-from-right duration-250">
+        <div
+          className="fixed inset-0 z-50 overflow-hidden bg-stone-900/40 backdrop-blur-xs flex justify-end animate-in fade-in duration-200"
+          onClick={() => setIsDrawerOpen(false)}
+        >
+          <div
+            className="bg-white w-full max-w-sm h-full shadow-2xl border-l border-[#EAE3D4] flex flex-col p-5 overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
             {/* Drawer Header */}
             <div className="flex items-center justify-between pb-4 border-b border-[#EFE9DF]">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-full bg-[#FAF5E8] border border-[#DFBD69]/40 flex items-center justify-center">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-full bg-[#FAF5E8] border border-[#DFBD69]/40 flex items-center justify-center">
                   <img
                     src="/assets/aistudio/logo_d02f893a.jpg"
                     alt="Logo"
-                    className="w-6 h-6 object-contain"
+                    className="w-7 h-7 object-contain"
+                    referrerPolicy="no-referrer"
                   />
                 </div>
-                <span className="font-bold text-stone-900 text-sm">Team Sadaqa Menu</span>
+                <span className="font-bold text-stone-900 text-sm">
+                  Team Sadaqa Milano
+                </span>
               </div>
               <button
                 type="button"
                 onClick={() => setIsDrawerOpen(false)}
-                className="p-1.5 rounded-full hover:bg-stone-100 text-stone-400 hover:text-stone-800 transition-colors cursor-pointer"
+                aria-label="Chiudi menu"
+                className="w-10 h-10 rounded-full hover:bg-stone-100 text-stone-500 hover:text-stone-900 flex items-center justify-center transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -114,112 +160,104 @@ export const Header: React.FC<HeaderProps> = ({
 
             {/* Navigation links */}
             <div className="py-4 space-y-1.5 flex-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 px-3 block mb-2">
-                Pagine & Distribuzione
-              </span>
-
-              {/* 1. Home / 3 Essenziali */}
               <button
                 type="button"
                 onClick={() => handleSelectView('home')}
-                className={`w-full flex items-center justify-between p-3 rounded-2xl text-left font-bold text-xs sm:text-sm transition-all cursor-pointer ${
+                className={`w-full flex items-center justify-between p-3.5 rounded-2xl text-left font-bold text-sm transition-all cursor-pointer ${
                   activeView === 'home'
-                    ? 'bg-[#FAF5E8] text-[#8C6914] border border-[#DFBD69]/40 shadow-2xs'
+                    ? 'bg-[#EEF6F1] text-[#14532D]'
                     : 'text-stone-700 hover:bg-stone-50'
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <Home className="w-4 h-4 text-[#C5A059]" />
+                  <Home className="w-4 h-4 text-[#14532D]" />
                   <div>
-                    <span className="block leading-tight">Distribuzione (I 3 Essenziali)</span>
-                    <span className="text-[11px] font-normal text-stone-400">Pane, Affettati e Formaggio</span>
+                    <span className="block leading-tight">Distribuzione della settimana</span>
+                    <span className="text-xs font-normal text-stone-500">
+                      Essenziali, altri alimenti e mappa
+                    </span>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-stone-300" />
+                <ChevronRight className="w-4 h-4 text-stone-400" />
               </button>
 
-              {/* 2. Altri Prodotti & Spesa */}
-              <button
-                type="button"
-                onClick={() => handleSelectView('other-products')}
-                className={`w-full flex items-center justify-between p-3 rounded-2xl text-left font-bold text-xs sm:text-sm transition-all cursor-pointer ${
-                  activeView === 'other-products'
-                    ? 'bg-[#FAF5E8] text-[#8C6914] border border-[#DFBD69]/40 shadow-2xs'
-                    : 'text-stone-700 hover:bg-stone-50'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <ShoppingBag className="w-4 h-4 text-[#C5A059]" />
-                  <div>
-                    <span className="block leading-tight">Altri Prodotti & Spesa</span>
-                    <span className="text-[11px] font-normal text-stone-400">Acqua, succhi, merendine, bicchieri...</span>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-stone-300" />
-              </button>
-
-              {/* 3. Elenco Partecipanti */}
               <button
                 type="button"
                 onClick={() => handleSelectView('participants')}
-                className={`w-full flex items-center justify-between p-3 rounded-2xl text-left font-bold text-xs sm:text-sm transition-all cursor-pointer ${
+                className={`w-full flex items-center justify-between p-3.5 rounded-2xl text-left font-bold text-sm transition-all cursor-pointer ${
                   activeView === 'participants'
-                    ? 'bg-[#FAF5E8] text-[#8C6914] border border-[#DFBD69]/40 shadow-2xs'
+                    ? 'bg-[#EEF6F1] text-[#14532D]'
                     : 'text-stone-700 hover:bg-stone-50'
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <Users className="w-4 h-4 text-[#C5A059]" />
+                  <Users className="w-4 h-4 text-[#14532D]" />
                   <div>
-                    <span className="block leading-tight">Elenco Volontari & Adesioni</span>
-                    <span className="text-[11px] font-normal text-stone-400">{volunteerCount} volontari registrati</span>
+                    <span className="block leading-tight">Partecipanti</span>
+                    <span className="text-xs font-normal text-stone-500">
+                      {volunteerCount} volontari registrati
+                    </span>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-stone-300" />
+                <ChevronRight className="w-4 h-4 text-stone-400" />
               </button>
 
-              <div className="pt-4 border-t border-[#EFE9DF] mt-4 space-y-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 px-3 block mb-1">
-                  Assistenza & Guida
-                </span>
+              <div className="pt-4 border-t border-[#EFE9DF] mt-4 space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsDrawerOpen(false);
+                    onOpenSheetSync();
+                  }}
+                  className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-[#EEF6F1]/70 hover:bg-[#E3F1E9] border border-[#14532D]/15 text-[#14532D] text-sm font-bold transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3">
+                    <FileSpreadsheet className="w-4 h-4 text-[#14532D]" />
+                    <div className="text-left">
+                      <span className="block leading-tight">Google Sheet</span>
+                      <span className="text-xs font-normal text-stone-600">
+                        {isSheetConnected ? 'Sincronizzazione attiva' : 'Collega foglio condiviso'}
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#14532D]/60" />
+                </button>
 
-                {/* FAQ */}
                 <button
                   type="button"
                   onClick={() => {
                     setIsDrawerOpen(false);
                     onOpenFaq();
                   }}
-                  className="w-full flex items-center gap-3 p-3 rounded-2xl text-stone-700 hover:bg-stone-50 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                  className="w-full flex items-center gap-3 p-3.5 rounded-2xl text-stone-700 hover:bg-stone-50 text-sm font-semibold transition-colors cursor-pointer"
                 >
                   <HelpCircle className="w-4 h-4 text-[#C5A059]" />
-                  <span>Domande Frequenti (FAQ) & Video Guida</span>
+                  <span>FAQ & Video Guida</span>
                 </button>
 
-                {/* WhatsApp */}
                 <a
                   href={whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => setIsDrawerOpen(false)}
-                  className="w-full flex items-center gap-3 p-3 rounded-2xl bg-white border border-[#DFBD69]/40 text-stone-800 text-xs sm:text-sm font-semibold shadow-2xs transition-colors cursor-pointer"
+                  className="w-full flex items-center gap-3 p-3.5 rounded-2xl bg-[#FAF9F5] hover:bg-[#EEF6F1] border border-[#EAE4D7] text-stone-800 text-sm font-semibold transition-colors cursor-pointer"
                 >
-                  <MessageCircle className="w-4 h-4 text-[#25D366]" />
-                  <span>Scrivi su WhatsApp al coordinatore</span>
+                  <MessageCircle className="w-4 h-4 text-[#16A34A]" />
+                  <span>Assistenza WhatsApp</span>
                 </a>
               </div>
             </div>
 
             {/* Drawer Footer with Admin link */}
             <div className="pt-4 border-t border-[#EFE9DF] flex items-center justify-between">
-              <span className="text-[11px] text-stone-400">Team Sadaqa Milano</span>
+              <span className="text-xs text-stone-400">Team Sadaqa Milano</span>
               <button
                 type="button"
                 onClick={() => {
                   setIsDrawerOpen(false);
                   onOpenAdmin();
                 }}
-                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs text-stone-500 hover:text-stone-900 hover:bg-stone-100 rounded-xl transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-stone-600 hover:text-stone-900 hover:bg-stone-100 rounded-full transition-colors cursor-pointer"
               >
                 <Shield className="w-3.5 h-3.5 text-[#C5A059]" />
                 <span>Area Admin</span>

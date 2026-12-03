@@ -16,6 +16,7 @@ import {
   Check,
   Search,
   Lock,
+  FileSpreadsheet,
 } from 'lucide-react';
 import {
   VolunteerRegistryEntry,
@@ -30,6 +31,7 @@ interface AdminModalProps {
   isOpen: boolean;
   onClose: () => void;
   onStateRefresh: () => Promise<void>;
+  onOpenSheetSync: () => void;
   currentDay: DistributionDay;
   distributions: Record<DistributionDay, DistributionInfo>;
 }
@@ -38,6 +40,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   isOpen,
   onClose,
   onStateRefresh,
+  onOpenSheetSync,
   currentDay,
   distributions,
 }) => {
@@ -45,6 +48,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const [passwordInput, setPasswordInput] = useState('');
   const [loginError, setLoginError] = useState('');
   const [adminToken, setAdminToken] = useState('');
+  const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'volunteers' | 'products' | 'pledges' | 'settings'>('volunteers');
 
   // Admin data
@@ -80,13 +84,15 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    const cached = sessionStorage.getItem('sadaqa_admin_token');
-    if (cached) {
-      setAdminToken(cached);
-      setIsAuthenticated(true);
-      fetchAdminData(cached);
+    if (isAuthenticated && adminToken) {
+      fetchAdminData(adminToken);
     }
-  }, [isOpen]);
+  }, [isOpen, isAuthenticated, adminToken]);
+
+  const showBanner = (msg: string) => {
+    setStatusBanner(msg);
+    setTimeout(() => setStatusBanner(null), 3000);
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,7 +107,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       if (res.ok && data.success) {
         setIsAuthenticated(true);
         setAdminToken(data.token);
-        sessionStorage.setItem('sadaqa_admin_token', data.token);
+        setPasswordInput('');
         fetchAdminData(data.token);
       } else {
         setLoginError(data.error || 'Password errata.');
@@ -166,7 +172,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   };
 
   const handleDeleteVolunteer = async (id: string) => {
-    if (!confirm('Eliminare questo volontario dall’anagrafica?')) return;
     try {
       const res = await fetch(`/api/admin/volunteers/${id}`, {
         method: 'DELETE',
@@ -175,6 +180,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       if (res.ok) {
         const data = await res.json();
         setVolunteers(data.volunteersRegistry);
+        showBanner('Volontario rimosso dall’anagrafica.');
       }
     } catch (err) {
       console.error(err);
@@ -254,10 +260,10 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   };
 
   const handleDeleteProduct = async (productId: string) => {
-    if (!confirm('Rimuovere questo prodotto dal catalogo?')) return;
     const updated = products.filter((p) => p.id !== productId);
     setProducts(updated);
     await saveProductsToBackend(updated);
+    showBanner('Prodotto rimosso dal catalogo.');
   };
 
   const saveProductsToBackend = async (prods: ProductItem[]) => {
@@ -278,9 +284,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
   const handleResetDistribution = async (day: DistributionDay) => {
     const dayName = day === 'wednesday' ? 'Mercoledì' : 'Venerdì';
-    if (!confirm(`Sei sicuro di voler azzerare le adesioni di ${dayName} per la nuova settimana?`)) {
-      return;
-    }
 
     try {
       const res = await fetch('/api/admin/reset-distribution', {
@@ -295,7 +298,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         const data = await res.json();
         setAllPledges(data.pledges);
         await onStateRefresh();
-        alert(`Distribuzione di ${dayName} azzerata per il nuovo ciclo.`);
+        showBanner(`Distribuzione di ${dayName} azzerata per il nuovo ciclo.`);
       }
     } catch (err) {
       console.error(err);
@@ -345,7 +348,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         body: JSON.stringify({ settings }),
       });
       await onStateRefresh();
-      alert('Impostazioni salvate con successo!');
+      showBanner('Impostazioni salvate con successo!');
     } catch (err) {
       console.error(err);
     }
@@ -399,7 +402,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 type="password"
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
-                placeholder="Password (default: sadaqa2024)"
+                placeholder="Inserisci la password amministratore"
                 className="w-full px-4 py-2.5 rounded-xl border border-[#E2DBD0] focus:border-[#DFBD69] focus:ring-2 focus:ring-[#DFBD69]/30 outline-none text-sm"
               />
               <button
@@ -468,7 +471,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({
             </div>
 
             {/* TAB CONTENT */}
-            <div className="p-5 overflow-y-auto flex-1">
+            <div className="p-5 overflow-y-auto flex-1 space-y-4">
+              {statusBanner && (
+                <div className="p-3 rounded-xl bg-[#EEF6F1] border border-[#14532D]/25 text-[#14532D] text-xs font-bold">
+                  {statusBanner}
+                </div>
+              )}
               {/* TAB 1: VOLUNTEERS DIRECTORY */}
               {activeTab === 'volunteers' && (
                 <div className="space-y-4">
@@ -970,6 +978,28 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               {/* TAB 4: SETTINGS */}
               {activeTab === 'settings' && settings && (
                 <form onSubmit={handleSaveSettings} className="space-y-4 max-w-xl">
+                  <div className="p-4 rounded-2xl bg-[#EEF6F1] border border-[#14532D]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <span className="text-xs font-extrabold text-[#14532D] block">
+                        Sincronizzazione Bilaterale Google Sheets
+                      </span>
+                      <span className="text-xs text-stone-600">
+                        Collega il foglio condiviso per aggiornare in tempo reale Mercoledì e Venerdì.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenSheetSync();
+                      }}
+                      className="min-h-[40px] px-4 py-2 rounded-full bg-[#14532D] hover:bg-[#0F3F22] text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                    >
+                      <FileSpreadsheet className="w-4 h-4" />
+                      <span>Configura Google Sheet</span>
+                    </button>
+                  </div>
+
                   <div>
                     <h3 className="text-sm font-bold text-stone-900">
                       Configurazioni Generali
