@@ -91,6 +91,9 @@ export default function App() {
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
   const [isSheetModalOpen, setIsSheetModalOpen] = useState(false);
 
+  // Admin session token kept strictly in React memory (never localStorage/sessionStorage)
+  const [adminToken, setAdminToken] = useState<string>('');
+
   // Google Sheets OAuth & Bilateral Sync State (token kept strictly in memory via googleAuth.ts)
   const [googleUser, setGoogleUser] = useState<User | null>(null);
   const [hasGoogleToken, setHasGoogleToken] = useState(false);
@@ -98,6 +101,7 @@ export default function App() {
   const isPullingRef = useRef(false);
   const isMutatingRef = useRef(false);
   const stateSeqRef = useRef(0);
+  const lastPollTriggerRef = useRef(0);
 
   // Explicit Confirmation Dialog before any mutating Google Sheet call or delete
   const [confirmSummary, setConfirmSummary] = useState<SheetConfirmSummary | null>(null);
@@ -105,8 +109,9 @@ export default function App() {
   const pendingResolveRef = useRef<((confirmed: boolean) => void) | null>(null);
   const [isConfirmSubmitting, setIsConfirmSubmitting] = useState(false);
 
-  // User tokens from localStorage to allow editing own pledges (volunteer convenience only)
-  const [userTokens, setUserTokens] = useState<string[]>([]);
+  // Per-pledge secret ownership tokens (issued once on pledge creation; never leaked in /api/state)
+  const [ownedPledgeTokens, setOwnedPledgeTokens] = useState<Record<string, string>>({});
+  const [ownedRangeTokens, setOwnedRangeTokens] = useState<Record<string, string>>({});
 
   const showToast = useCallback((msg: string, durationMs = 3500) => {
     setSuccessToast(msg);
@@ -131,31 +136,69 @@ export default function App() {
 
   useEffect(() => {
     try {
-      const stored = localStorage.getItem('sadaqa_user_tokens');
-      if (stored) {
-        setUserTokens(JSON.parse(stored));
-      } else {
-        const initial = ['demo-token-zakariya'];
-        setUserTokens(initial);
-        localStorage.setItem('sadaqa_user_tokens', JSON.stringify(initial));
+      const storedPledges = localStorage.getItem('sadaqa_owned_pledges');
+      if (storedPledges) {
+        const parsed = JSON.parse(storedPledges);
+        if (parsed && typeof parsed === 'object') {
+          setOwnedPledgeTokens(parsed);
+        }
+      }
+      const storedRanges = localStorage.getItem('sadaqa_owned_ranges');
+      if (storedRanges) {
+        const parsedRanges = JSON.parse(storedRanges);
+        if (parsedRanges && typeof parsedRanges === 'object') {
+          setOwnedRangeTokens(parsedRanges);
+        }
       }
     } catch {
       // Ignore storage error
     }
   }, []);
 
-  const saveUserToken = useCallback((token: string) => {
-    setUserTokens((prev) => {
-      if (prev.includes(token)) return prev;
-      const updated = [...prev, token];
-      try {
-        localStorage.setItem('sadaqa_user_tokens', JSON.stringify(updated));
-      } catch {
-        // Ignore storage error
+  const recordPledgeOwnership = useCallback(
+    (pledgeId: string, ownerToken: string, sheetRowRefs?: { range: string }[]) => {
+      if (!pledgeId || !ownerToken) return;
+      setOwnedPledgeTokens((prev) => {
+        const updated = { ...prev, [pledgeId]: ownerToken };
+        try {
+          localStorage.setItem('sadaqa_owned_pledges', JSON.stringify(updated));
+        } catch {
+          // Ignore storage error
+        }
+        return updated;
+      });
+      if (sheetRowRefs && sheetRowRefs.length > 0) {
+        setOwnedRangeTokens((prev) => {
+          const updated = { ...prev };
+          for (const ref of sheetRowRefs) {
+            if (ref.range) updated[ref.range.toUpperCase()] = ownerToken;
+          }
+          try {
+            localStorage.setItem('sadaqa_owned_ranges', JSON.stringify(updated));
+          } catch {
+            // Ignore storage error
+          }
+          return updated;
+        });
       }
-      return updated;
-    });
-  }, []);
+    },
+    []
+  );
+
+  const resolveOwnerTokenForPledge = useCallback(
+    (pledge?: Pledge): string => {
+      if (!pledge) return '';
+      if (ownedPledgeTokens[pledge.id]) return ownedPledgeTokens[pledge.id];
+      if (pledge.sheetRowRefs) {
+        for (const ref of pledge.sheetRowRefs) {
+          const tok = ownedRangeTokens[ref.range.toUpperCase()];
+          if (tok) return tok;
+        }
+      }
+      return '';
+    },
+    [ownedPledgeTokens, ownedRangeTokens]
+  );
 
   const loadState = useCallback(
     async (options?: { isInitial?: boolean }) => {
@@ -232,7 +275,7 @@ export default function App() {
         const res = await fetch('/api/sheets/pull', {
           method: 'POST',
           headers,
-          body: JSON.stringify({ distributionId: selectedDay, silent }),
+          body: JSON.stringify({ distributionId: selectedDay, silent, force: !silent }),
         });
 
         const parsed = await parseJsonResponse<{
@@ -267,53 +310,57 @@ export default function App() {
     [sheetSync?.spreadsheetId, selectedDay, applyFreshState]
   );
 
-  // Real-time background polling:
-  // 1) Every 8s refresh shared server state for all volunteers (when no Sheet pull is active)
-  // 2) Every 5s + immediately on tab focus/visibility pull live edits directly from Google Sheet when connected
+  // Unified, Workers-Free quota-friendly background polling:
+  // - Suspends completely when tab is hidden or browser is offline
+  // - Single request path: 25s Sheet pull when connected (returns full state), or 30s state refresh otherwise
+  // - Immediate debounced refresh (min 4s gap) when returning to the tab
   useEffect(() => {
-    const stateInterval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
+    const shouldPullSheet =
+      isSheetConnectedForActiveDay && sheetSync?.autoSyncEnabled !== false;
+    const pollIntervalMs = shouldPullSheet ? 25000 : 30000;
+
+    const triggerRefresh = (forceNow = false) => {
+      if (document.visibilityState !== 'visible') return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      const now = Date.now();
+      if (!forceNow && now - lastPollTriggerRef.current < 4000) return;
+      lastPollTriggerRef.current = now;
+
+      if (shouldPullSheet) {
+        void pullFromGoogleSheet(true);
+      } else {
         void loadState();
       }
-    }, 8000);
+    };
 
-    return () => window.clearInterval(stateInterval);
-  }, [loadState]);
-
-  useEffect(() => {
-    if (!isSheetConnectedForActiveDay || sheetSync?.autoSyncEnabled === false) {
-      return;
+    if (shouldPullSheet) {
+      triggerRefresh(true);
     }
 
-    void pullFromGoogleSheet(true);
+    const timer = window.setInterval(() => {
+      triggerRefresh(false);
+    }, pollIntervalMs);
 
-    const sheetInterval = window.setInterval(() => {
+    const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
-        void pullFromGoogleSheet(true);
-      }
-    }, 5000);
-
-    const handleFocus = () => {
-      void pullFromGoogleSheet(true);
-    };
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        void pullFromGoogleSheet(true);
+        triggerRefresh(false);
       }
     };
-    window.addEventListener('focus', handleFocus);
-    document.addEventListener('visibilitychange', handleVisibility);
+
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 
     return () => {
-      window.clearInterval(sheetInterval);
-      window.removeEventListener('focus', handleFocus);
-      document.removeEventListener('visibilitychange', handleVisibility);
+      window.clearInterval(timer);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
   }, [
     hasGoogleToken,
     isSheetConnectedForActiveDay,
     sheetSync?.autoSyncEnabled,
     pullFromGoogleSheet,
+    loadState,
   ]);
 
   const productSummaries = useMemo(() => {
@@ -330,6 +377,12 @@ export default function App() {
     if (!state) return [];
     return state.pledges.filter((p) => p.distributionId === selectedDay);
   }, [state, selectedDay]);
+
+  const ownedPledgeIds = useMemo(() => {
+    return activePledges
+      .filter((p) => Boolean(adminToken) || Boolean(resolveOwnerTokenForPledge(p)))
+      .map((p) => p.id);
+  }, [activePledges, adminToken, resolveOwnerTokenForPledge]);
 
   const pendingForActiveDay = useMemo(
     () => activePledges.filter((p) => p.pendingSheetSync),
@@ -373,17 +426,21 @@ export default function App() {
     if (!token) {
       throw new Error('Accedi prima con Google.');
     }
+    if (!adminToken) {
+      throw new Error('Accedi prima ad Area Admin per configurare il Google Sheet.');
+    }
     const res = await fetch('/api/sheets/inspect', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
         Authorization: `Bearer ${token}`,
+        'x-admin-auth': adminToken,
       },
       body: JSON.stringify({ spreadsheetUrlOrId: urlOrId }),
     });
     const parsed = await parseJsonResponse<any>(res);
-    if (parsed.status === 401) {
+    if (parsed.status === 401 && parsed.data?.error?.toLowerCase().includes('google')) {
       clearAccessToken();
       setHasGoogleToken(false);
     }
@@ -400,42 +457,62 @@ export default function App() {
     fridayTabName: string;
     autoSyncEnabled: boolean;
   }) => {
+    if (!adminToken) {
+      throw new Error('Accedi prima ad Area Admin per salvare la configurazione.');
+    }
     const res = await fetch('/api/sheets/config', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'x-admin-auth': adminToken,
+      },
       body: JSON.stringify(config),
     });
     const parsed = await parseJsonResponse<{ state?: DistributionState; error?: string }>(res);
+    if (parsed.status === 401) {
+      setAdminToken('');
+    }
     if (!parsed.ok || !parsed.data) {
       throw new Error(parsed.data?.error || 'Errore nel salvataggio della configurazione.');
     }
     if (parsed.data.state) applyFreshState(parsed.data.state);
 
     const token = getAccessToken();
-    if (token) {
-      const pullRes = await fetch('/api/sheets/pull', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({}),
-      });
-      const pullParsed = await parseJsonResponse<{ state?: DistributionState }>(pullRes);
-      if (pullParsed.ok && pullParsed.data?.state) {
-        applyFreshState(pullParsed.data.state);
-      }
+    const pullHeaders: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    };
+    if (token) pullHeaders.Authorization = `Bearer ${token}`;
+
+    const pullRes = await fetch('/api/sheets/pull', {
+      method: 'POST',
+      headers: pullHeaders,
+      body: JSON.stringify({ force: true }),
+    });
+    const pullParsed = await parseJsonResponse<{ state?: DistributionState }>(pullRes);
+    if (pullParsed.ok && pullParsed.data?.state) {
+      applyFreshState(pullParsed.data.state);
     }
   };
 
   const handleDisconnectSheet = async () => {
+    if (!adminToken) {
+      throw new Error('Accedi prima ad Area Admin per scollegare il Google Sheet.');
+    }
     const res = await fetch('/api/sheets/config', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'x-admin-auth': adminToken,
+      },
       body: JSON.stringify({ disconnect: true }),
     });
     const parsed = await parseJsonResponse<{ state?: DistributionState }>(res);
+    if (parsed.status === 401) {
+      setAdminToken('');
+    }
     if (parsed.ok && parsed.data?.state) {
       applyFreshState(parsed.data.state);
     }
@@ -479,27 +556,41 @@ export default function App() {
     const url = isEdit ? `/api/pledge/${pledgeData.id}` : '/api/pledge';
     const method = isEdit ? 'PUT' : 'POST';
 
-    let token = userTokens[0];
-    if (!token) {
-      token = 'token-' + Math.random().toString(36).slice(2, 11);
-      saveUserToken(token);
-    }
+    const targetPledge = pledgeData.id
+      ? state?.pledges.find((p) => p.id === pledgeData.id)
+      : undefined;
+    const ownerToken = resolveOwnerTokenForPledge(targetPledge);
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    };
+    if (ownerToken) headers['x-pledge-token'] = ownerToken;
+    if (adminToken) headers['x-admin-auth'] = adminToken;
 
     isMutatingRef.current = true;
     try {
       const res = await fetch(url, {
         method,
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ ...pledgeData, userToken: token }),
+        headers,
+        body: JSON.stringify({ ...pledgeData, userToken: ownerToken || undefined }),
       });
 
-      const parsed = await parseJsonResponse<{ pledge?: Pledge; error?: string }>(res);
+      const parsed = await parseJsonResponse<{
+        pledge?: Pledge;
+        ownerToken?: string;
+        error?: string;
+      }>(res);
       if (!parsed.ok || !parsed.data) {
         throw new Error(parsed.data?.error || 'Errore nel salvataggio');
       }
 
-      if (parsed.data.pledge?.userToken) {
-        saveUserToken(parsed.data.pledge.userToken);
+      if (parsed.data.pledge?.id && parsed.data.ownerToken) {
+        recordPledgeOwnership(
+          parsed.data.pledge.id,
+          parsed.data.ownerToken,
+          parsed.data.pledge.sheetRowRefs
+        );
       }
     } finally {
       isMutatingRef.current = false;
@@ -545,31 +636,35 @@ export default function App() {
             throw new Error('Sessione Google scaduta. Riconnetti il tuo account Google.');
           }
 
-          let localUserToken = userTokens[0];
-          if (!localUserToken) {
-            localUserToken = 'token-' + Math.random().toString(36).slice(2, 11);
-            saveUserToken(localUserToken);
-          }
+          const targetPledge = pledgeData.id
+            ? state?.pledges.find((p) => p.id === pledgeData.id)
+            : undefined;
+          const ownerToken = resolveOwnerTokenForPledge(targetPledge);
 
           const endpoint = isEdit
             ? `/api/sheets/update-pledge/${pledgeData.id}`
             : '/api/sheets/push-pledge';
           const method = isEdit ? 'PUT' : 'POST';
 
+          const headers: Record<string, string> = {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            Authorization: `Bearer ${currentToken}`,
+          };
+          if (ownerToken) headers['x-pledge-token'] = ownerToken;
+          if (adminToken) headers['x-admin-auth'] = adminToken;
+
           isMutatingRef.current = true;
           try {
             const res = await fetch(endpoint, {
               method,
-              headers: {
-                'Content-Type': 'application/json',
-                Accept: 'application/json',
-                Authorization: `Bearer ${currentToken}`,
-              },
-              body: JSON.stringify({ ...pledgeData, userToken: localUserToken }),
+              headers,
+              body: JSON.stringify({ ...pledgeData, userToken: ownerToken || undefined }),
             });
 
             const parsed = await parseJsonResponse<{
               pledge?: Pledge;
+              ownerToken?: string;
               state?: DistributionState;
               error?: string;
             }>(res);
@@ -581,8 +676,12 @@ export default function App() {
               throw new Error(parsed.data?.error || 'Errore durante la scrittura sul Google Sheet.');
             }
 
-            if (parsed.data.pledge?.userToken) {
-              saveUserToken(parsed.data.pledge.userToken);
+            if (parsed.data.pledge?.id && parsed.data.ownerToken) {
+              recordPledgeOwnership(
+                parsed.data.pledge.id,
+                parsed.data.ownerToken,
+                parsed.data.pledge.sheetRowRefs
+              );
             }
             if (parsed.data.state) {
               applyFreshState(parsed.data.state);
@@ -640,7 +739,7 @@ export default function App() {
         variant: 'danger',
       },
       async () => {
-        const token = userTokens[0] || '';
+        const ownerToken = resolveOwnerTokenForPledge(targetPledge);
         isMutatingRef.current = true;
         try {
           if (shouldSyncSheet) {
@@ -648,13 +747,17 @@ export default function App() {
             if (!gToken) {
               throw new Error('Sessione Google scaduta. Riconnetti il tuo account Google.');
             }
-            const res = await fetch(
-              `/api/sheets/delete-pledge/${pledgeId}?userToken=${encodeURIComponent(token)}`,
-              {
-                method: 'DELETE',
-                headers: { Accept: 'application/json', Authorization: `Bearer ${gToken}` },
-              }
-            );
+            const headers: Record<string, string> = {
+              Accept: 'application/json',
+              Authorization: `Bearer ${gToken}`,
+            };
+            if (ownerToken) headers['x-pledge-token'] = ownerToken;
+            if (adminToken) headers['x-admin-auth'] = adminToken;
+
+            const res = await fetch(`/api/sheets/delete-pledge/${pledgeId}`, {
+              method: 'DELETE',
+              headers,
+            });
             const parsed = await parseJsonResponse<{ state?: DistributionState; error?: string }>(res);
             if (parsed.status === 401) {
               clearAccessToken();
@@ -666,10 +769,14 @@ export default function App() {
             if (parsed.data.state) applyFreshState(parsed.data.state);
             showToast('Contributo rimosso anche dal Google Sheet.');
           } else {
-            const res = await fetch(
-              `/api/pledge/${pledgeId}?userToken=${encodeURIComponent(token)}`,
-              { method: 'DELETE', headers: { Accept: 'application/json' } }
-            );
+            const headers: Record<string, string> = { Accept: 'application/json' };
+            if (ownerToken) headers['x-pledge-token'] = ownerToken;
+            if (adminToken) headers['x-admin-auth'] = adminToken;
+
+            const res = await fetch(`/api/pledge/${pledgeId}`, {
+              method: 'DELETE',
+              headers,
+            });
             const parsed = await parseJsonResponse<{ error?: string }>(res);
             if (!parsed.ok) {
               throw new Error(parsed.data?.error || 'Errore durante la cancellazione.');
@@ -907,7 +1014,7 @@ export default function App() {
               <ParticipantsSummaryCard
                 pledges={activePledges}
                 summaries={productSummaries}
-                userTokens={userTokens}
+                ownedPledgeIds={ownedPledgeIds}
                 onOpenParticipants={() => handleChangeView('participants')}
                 onOpenPledge={handleOpenPledge}
               />
@@ -947,7 +1054,7 @@ export default function App() {
             products={state.products}
             distributionTitle={activeDistributionInfo.fullTitle}
             formattedDate={autoInfo.formattedDate}
-            userTokens={userTokens}
+            ownedPledgeIds={ownedPledgeIds}
             onBack={() => handleChangeView('home')}
             onEditPledge={handleEditPledge}
             onDeletePledge={handleDeletePledge}
@@ -1000,6 +1107,8 @@ export default function App() {
         onOpenSheetSync={() => setIsSheetModalOpen(true)}
         currentDay={selectedDay}
         distributions={state.distributions}
+        adminToken={adminToken}
+        onAdminTokenChange={setAdminToken}
       />
 
       {/* MODAL 4: BILATERAL GOOGLE SHEETS SYNC */}
@@ -1019,6 +1128,11 @@ export default function App() {
         onDisconnectSheet={handleDisconnectSheet}
         onPullNow={() => pullFromGoogleSheet(false)}
         onRequestPushPending={handleRequestPushPending}
+        isAdminAuthenticated={Boolean(adminToken)}
+        onOpenAdmin={() => {
+          setIsSheetModalOpen(false);
+          setIsAdminModalOpen(true);
+        }}
       />
 
       {/* MODAL 5: EXPLICIT USER CONFIRMATION BEFORE MUTATING GOOGLE SHEETS */}

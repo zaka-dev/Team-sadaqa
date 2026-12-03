@@ -34,6 +34,8 @@ interface AdminModalProps {
   onOpenSheetSync: () => void;
   currentDay: DistributionDay;
   distributions: Record<DistributionDay, DistributionInfo>;
+  adminToken: string;
+  onAdminTokenChange: (token: string) => void;
 }
 
 export const AdminModal: React.FC<AdminModalProps> = ({
@@ -43,11 +45,15 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   onOpenSheetSync,
   currentDay,
   distributions,
+  adminToken,
+  onAdminTokenChange,
 }) => {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const isAuthenticated = Boolean(adminToken);
+  const [setupRequired, setSetupRequired] = useState(false);
+  const [checkingStatus, setCheckingStatus] = useState(false);
   const [passwordInput, setPasswordInput] = useState('');
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
   const [loginError, setLoginError] = useState('');
-  const [adminToken, setAdminToken] = useState('');
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'volunteers' | 'products' | 'pledges' | 'settings'>('volunteers');
 
@@ -84,10 +90,32 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    if (isAuthenticated && adminToken) {
-      fetchAdminData(adminToken);
+    setLoginError('');
+    if (adminToken) {
+      void fetchAdminData(adminToken);
+      return;
     }
-  }, [isOpen, isAuthenticated, adminToken]);
+
+    let cancelled = false;
+    setCheckingStatus(true);
+    fetch('/api/admin/status', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled) {
+          setSetupRequired(Boolean(data?.setupRequired));
+        }
+      })
+      .catch(() => {
+        // Ignore transient status check failure
+      })
+      .finally(() => {
+        if (!cancelled) setCheckingStatus(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, adminToken]);
 
   const showBanner = (msg: string) => {
     setStatusBanner(msg);
@@ -98,18 +126,47 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     e.preventDefault();
     setLoginError('');
     try {
+      if (setupRequired) {
+        if (passwordInput.trim().length < 8) {
+          setLoginError('Scegli una password di almeno 8 caratteri.');
+          return;
+        }
+        if (passwordInput !== confirmPasswordInput) {
+          setLoginError('Le due password non coincidono.');
+          return;
+        }
+        const res = await fetch('/api/admin/setup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ password: passwordInput }),
+        });
+        const data = await res.json();
+        if (res.ok && data.success && data.token) {
+          setSetupRequired(false);
+          setPasswordInput('');
+          setConfirmPasswordInput('');
+          onAdminTokenChange(data.token);
+          await fetchAdminData(data.token);
+        } else {
+          setLoginError(data.error || 'Impossibile configurare la password amministratore.');
+        }
+        return;
+      }
+
       const res = await fetch('/api/admin/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ password: passwordInput }),
       });
       const data = await res.json();
-      if (res.ok && data.success) {
-        setIsAuthenticated(true);
-        setAdminToken(data.token);
+      if (res.ok && data.success && data.token) {
         setPasswordInput('');
-        fetchAdminData(data.token);
+        onAdminTokenChange(data.token);
+        await fetchAdminData(data.token);
       } else {
+        if (data?.setupRequired) {
+          setSetupRequired(true);
+        }
         setLoginError(data.error || 'Password errata.');
       }
     } catch {
@@ -117,11 +174,30 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     }
   };
 
+  const handleLogout = async () => {
+    if (adminToken) {
+      try {
+        await fetch('/api/admin/logout', {
+          method: 'POST',
+          headers: { 'x-admin-auth': adminToken },
+        });
+      } catch {
+        // Ignore network error on logout
+      }
+    }
+    onAdminTokenChange('');
+  };
+
   const fetchAdminData = async (token: string) => {
     try {
       const res = await fetch('/api/admin/data', {
-        headers: { 'x-admin-auth': token },
+        headers: { 'x-admin-auth': token, Accept: 'application/json' },
       });
+      if (res.status === 401) {
+        onAdminTokenChange('');
+        setLoginError('Sessione amministratore scaduta. Accedi di nuovo.');
+        return;
+      }
       if (res.ok) {
         const data = await res.json();
         setVolunteers(data.volunteersRegistry || []);
@@ -370,48 +446,81 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               <p className="text-xs text-stone-500">Gestione volontari, catalogo e distribuzioni Team Sadaqa</p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-stone-100 text-stone-400 hover:text-stone-800 transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="px-3 py-1.5 rounded-full text-xs font-semibold text-stone-600 hover:text-stone-900 hover:bg-stone-100 transition-colors cursor-pointer"
+              >
+                Esci
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Chiudi Area Admin"
+              className="p-1.5 rounded-full hover:bg-stone-100 text-stone-400 hover:text-stone-800 transition-colors cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
-        {/* Password Screen */}
+        {/* Password / First-Run Setup Screen */}
         {!isAuthenticated ? (
           <div className="p-8 max-w-md mx-auto w-full my-auto text-center space-y-4">
             <div className="w-12 h-12 bg-[#FAF5E8] border border-[#DFBD69]/40 rounded-full flex items-center justify-center mx-auto text-[#8C6914]">
               <Lock className="w-6 h-6 text-[#C5A059]" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-stone-900">Accesso Protetto</h3>
+              <h3 className="text-base font-bold text-stone-900">
+                {setupRequired ? 'Configurazione Iniziale Admin' : 'Accesso Protetto'}
+              </h3>
               <p className="text-xs text-stone-500 mt-1">
-                Inserisci la password di amministrazione per visualizzare l&apos;anagrafica riservata.
+                {setupRequired
+                  ? 'Nessun secret ADMIN_PASSWORD è ancora impostato. Scegli una password iniziale (minimo 8 caratteri) per proteggere l’Area Admin.'
+                  : 'Inserisci la password di amministrazione per visualizzare l’anagrafica riservata.'}
               </p>
             </div>
 
-            <form onSubmit={handleLogin} className="space-y-3">
-              {loginError && (
-                <div className="p-2.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-xl text-xs font-semibold">
-                  {loginError}
-                </div>
-              )}
-              <input
-                type="password"
-                value={passwordInput}
-                onChange={(e) => setPasswordInput(e.target.value)}
-                placeholder="Inserisci la password amministratore"
-                className="w-full px-4 py-2.5 rounded-xl border border-[#E2DBD0] focus:border-[#DFBD69] focus:ring-2 focus:ring-[#DFBD69]/30 outline-none text-sm"
-              />
-              <button
-                type="submit"
-                className="w-full py-2.5 bg-[#DFBD69] hover:bg-[#CFAB4E] text-[#1B1813] font-bold rounded-xl text-sm transition-colors cursor-pointer shadow-xs"
-              >
-                Accedi
-              </button>
-            </form>
+            {checkingStatus ? (
+              <p className="text-xs text-stone-400">Verifica configurazione...</p>
+            ) : (
+              <form onSubmit={handleLogin} className="space-y-3">
+                {loginError && (
+                  <div className="p-2.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-xl text-xs font-semibold">
+                    {loginError}
+                  </div>
+                )}
+                <input
+                  type="password"
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder={
+                    setupRequired
+                      ? 'Nuova password amministratore (min. 8 caratteri)'
+                      : 'Inserisci la password amministratore'
+                  }
+                  className="w-full px-4 py-2.5 rounded-xl border border-[#E2DBD0] focus:border-[#DFBD69] focus:ring-2 focus:ring-[#DFBD69]/30 outline-none text-sm"
+                />
+                {setupRequired && (
+                  <input
+                    type="password"
+                    value={confirmPasswordInput}
+                    onChange={(e) => setConfirmPasswordInput(e.target.value)}
+                    placeholder="Conferma password amministratore"
+                    className="w-full px-4 py-2.5 rounded-xl border border-[#E2DBD0] focus:border-[#DFBD69] focus:ring-2 focus:ring-[#DFBD69]/30 outline-none text-sm"
+                  />
+                )}
+                <button
+                  type="submit"
+                  className="w-full py-2.5 bg-[#DFBD69] hover:bg-[#CFAB4E] text-[#1B1813] font-bold rounded-xl text-sm transition-colors cursor-pointer shadow-xs"
+                >
+                  {setupRequired ? 'Salva password e accedi' : 'Accedi'}
+                </button>
+              </form>
+            )}
           </div>
         ) : (
           <>

@@ -43,6 +43,8 @@ interface SheetSyncModalProps {
   onDisconnectSheet: () => Promise<void>;
   onPullNow: () => Promise<void>;
   onRequestPushPending: () => void;
+  isAdminAuthenticated: boolean;
+  onOpenAdmin: () => void;
 }
 
 export const SheetSyncModal: React.FC<SheetSyncModalProps> = ({
@@ -61,6 +63,8 @@ export const SheetSyncModal: React.FC<SheetSyncModalProps> = ({
   onDisconnectSheet,
   onPullNow,
   onRequestPushPending,
+  isAdminAuthenticated,
+  onOpenAdmin,
 }) => {
   const [urlInput, setUrlInput] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
@@ -275,11 +279,28 @@ export const SheetSyncModal: React.FC<SheetSyncModalProps> = ({
             )}
           </section>
 
-          {/* STEP 2: Connect & Map Tabs */}
+          {/* STEP 2: Connect & Map Tabs (Admin-protected configuration) */}
           <section className="rounded-2xl border border-[#EAE4D7] bg-white p-4 space-y-3.5">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-stone-500 block">
-              2. Collega il foglio della distribuzione
-            </span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-stone-500 block">
+                2. Collega il foglio della distribuzione
+              </span>
+              {!isAdminAuthenticated && (
+                <button
+                  type="button"
+                  onClick={onOpenAdmin}
+                  className="text-xs font-bold text-[#8C6914] hover:underline cursor-pointer"
+                >
+                  Accedi come Admin
+                </button>
+              )}
+            </div>
+
+            {!isAdminAuthenticated && (
+              <p className="text-[11px] text-stone-600 bg-[#FAF9F5] border border-[#EAE4D7] rounded-xl px-3 py-2">
+                Per modificare il foglio Google collegato o le schede di Mercoledì/Venerdì è richiesto l’accesso Area Admin.
+              </p>
+            )}
 
             <form onSubmit={handleInspect} className="space-y-2.5">
               <label
@@ -294,12 +315,13 @@ export const SheetSyncModal: React.FC<SheetSyncModalProps> = ({
                   type="text"
                   value={urlInput}
                   onChange={(e) => setUrlInput(e.target.value)}
+                  disabled={!isAdminAuthenticated}
                   placeholder="https://docs.google.com/spreadsheets/d/..."
-                  className="flex-1 min-h-[44px] px-3.5 py-2 text-xs sm:text-sm rounded-xl border border-[#E2DBD0] bg-[#FAF9F5] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#14532D]/30"
+                  className="flex-1 min-h-[44px] px-3.5 py-2 text-xs sm:text-sm rounded-xl border border-[#E2DBD0] bg-[#FAF9F5] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#14532D]/30 disabled:opacity-60"
                 />
                 <button
                   type="submit"
-                  disabled={!hasGoogleToken || inspectLoading || !urlInput.trim()}
+                  disabled={!isAdminAuthenticated || !hasGoogleToken || inspectLoading || !urlInput.trim()}
                   className="min-h-[44px] px-4 py-2 rounded-xl bg-[#14532D] hover:bg-[#0F3F22] text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
                 >
                   <Link2 className="w-4 h-4" />
@@ -392,20 +414,21 @@ export const SheetSyncModal: React.FC<SheetSyncModalProps> = ({
                       Aggiornamento automatico in tempo reale
                     </span>
                     <span className="text-[11px] text-stone-500">
-                      Controlla le modifiche sul Google Sheet ogni 5 secondi e al ritorno sulla scheda
+                      Controlla le modifiche sul Google Sheet ogni 25 secondi quando la pagina è attiva
                     </span>
                   </div>
                   <input
                     type="checkbox"
                     checked={autoSync}
                     onChange={(e) => setAutoSync(e.target.checked)}
-                    className="w-5 h-5 accent-[#14532D] rounded cursor-pointer"
+                    disabled={!isAdminAuthenticated}
+                    className="w-5 h-5 accent-[#14532D] rounded cursor-pointer disabled:opacity-40"
                   />
                 </label>
 
                 <button
                   type="button"
-                  disabled={!hasGoogleToken || savingConfig || (!wedTab && !friTab)}
+                  disabled={!isAdminAuthenticated || !hasGoogleToken || savingConfig || (!wedTab && !friTab)}
                   onClick={handleSave}
                   className="w-full min-h-[44px] py-2.5 px-4 rounded-full bg-[#DFBD69] hover:bg-[#D4AE50] text-[#1C1814] font-extrabold text-xs sm:text-sm transition-colors cursor-pointer disabled:opacity-40"
                 >
@@ -470,18 +493,20 @@ export const SheetSyncModal: React.FC<SheetSyncModalProps> = ({
                   </button>
                 )}
 
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await onDisconnectSheet();
-                    setAvailableTabs([]);
-                    setSuccessMsg('Google Sheet scollegato.');
-                  }}
-                  className="min-h-[42px] px-3.5 py-2 rounded-full bg-white hover:bg-rose-50 border border-stone-200 text-stone-600 hover:text-rose-700 font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer ml-auto"
-                >
-                  <Unlink className="w-3.5 h-3.5" />
-                  <span>Scollega</span>
-                </button>
+                {isAdminAuthenticated && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onDisconnectSheet();
+                      setAvailableTabs([]);
+                      setSuccessMsg('Google Sheet scollegato.');
+                    }}
+                    className="min-h-[42px] px-3.5 py-2 rounded-full bg-white hover:bg-rose-50 border border-stone-200 text-stone-600 hover:text-rose-700 font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer ml-auto"
+                  >
+                    <Unlink className="w-3.5 h-3.5" />
+                    <span>Scollega</span>
+                  </button>
+                )}
               </div>
             </section>
           )}

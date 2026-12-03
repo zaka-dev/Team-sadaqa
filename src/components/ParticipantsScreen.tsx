@@ -19,7 +19,7 @@ interface ParticipantsScreenProps {
   products: ProductItem[];
   distributionTitle: string;
   formattedDate: string;
-  userTokens: string[];
+  ownedPledgeIds: string[];
   onBack: () => void;
   onEditPledge: (pledge: Pledge) => void;
   onDeletePledge: (pledgeId: string) => Promise<void>;
@@ -31,7 +31,7 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
   products,
   distributionTitle,
   formattedDate,
-  userTokens,
+  ownedPledgeIds,
   onBack,
   onEditPledge,
   onDeletePledge,
@@ -101,9 +101,7 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
         ) : (
           <div className="divide-y divide-[#F2EDE3]">
             {pledges.map((pledge) => {
-              const isOwner = Boolean(
-                pledge.userToken && userTokens.includes(pledge.userToken)
-              );
+              const isOwner = ownedPledgeIds.includes(pledge.id);
               const initials = getVolunteerInitials(
                 pledge.volunteerName,
                 pledge.isAnonymous

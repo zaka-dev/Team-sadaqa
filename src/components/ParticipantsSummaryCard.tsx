@@ -10,7 +10,7 @@ import {
 interface ParticipantsSummaryCardProps {
   pledges: Pledge[];
   summaries: ProductSummary[];
-  userTokens: string[];
+  ownedPledgeIds: string[];
   onOpenParticipants: () => void;
   onOpenPledge: () => void;
 }
@@ -18,7 +18,7 @@ interface ParticipantsSummaryCardProps {
 export const ParticipantsSummaryCard: React.FC<ParticipantsSummaryCardProps> = ({
   pledges,
   summaries,
-  userTokens,
+  ownedPledgeIds,
   onOpenParticipants,
   onOpenPledge,
 }) => {
@@ -84,7 +84,7 @@ export const ParticipantsSummaryCard: React.FC<ParticipantsSummaryCardProps> = (
             {visiblePledges.map((p) => {
               const initials = getVolunteerInitials(p.volunteerName, p.isAnonymous);
               const tone = getVolunteerAvatarTone(p.id + p.volunteerName, p.isAnonymous);
-              const isOwner = Boolean(p.userToken && userTokens.includes(p.userToken));
+              const isOwner = ownedPledgeIds.includes(p.id);
 
               return (
                 <div

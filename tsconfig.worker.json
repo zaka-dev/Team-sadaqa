@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["@cloudflare/workers-types"],
+    "lib": ["ES2022"],
+    "strict": false,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
+  "include": ["worker/index.ts", "worker/sadaqa-do.ts", "worker/api.ts", "worker/repository.ts", "worker/crypto.ts", "worker/seed.ts", "worker/googleSheets.ts"]
+}
